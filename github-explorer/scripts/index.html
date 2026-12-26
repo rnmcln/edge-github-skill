@@ -111,14 +111,35 @@
     }
     return {path:x.path,sha:x.sha,url:x.html_url,start,end,total_lines:lines.length,truncated:start>1||end<lines.length||partial,text:out.join("\n")};
   }
+  const actionAliases = {
+    search:["search","search repositories","find repositories","find repos","repository search","search github","search github repositories"],
+    repos:["repos","list repos","list repositories","list account repositories","account repositories","list user repositories","user repositories","list public repositories","list account repos","list github repositories"],
+    repo:["repo","repository","repository details","get repository","get repo","repo details","repository metadata"],
+    release:["release","latest release","get latest release","get release"],
+    commits:["commits","recent commits","list commits","get commits"],
+    issues:["issues","list issues","get issues","open issues"],
+    pulls:["pulls","pull requests","list pull requests","get pull requests","open pull requests"],
+    item:["item","single issue or pr","get issue","get pull request","single issue","single pull request"],
+    readme:["readme","read readme","get readme"],
+    file:["file","text file","read file","get file"],
+    tree:["tree","directory","list directory","browse directory","list files"],
+    rate:["rate","remaining quota","rate limit","check rate limit"],
+    selftest:["selftest","self test","diagnostic","diagnostics","test skill"]
+  };
+  function normalizeAction(value){
+    const key=str(value,"action",90).toLowerCase().replace(/[_-]+/g," ").replace(/\s+/g," ").trim();
+    for(const [canonical,aliases] of Object.entries(actionAliases)) if(aliases.includes(key)) return canonical;
+    fail("Unknown action '"+getText(key,90)+"'. Use "+Object.keys(actionAliases).join(", ")+".");
+  }
   async function run(data){
     if(typeof data!=="string" || data.length>3000) fail("Expected a small JSON string.");
     let a;try{a=JSON.parse(data);}catch{fail("Invalid JSON.");}
     if(!a || typeof a!=="object" || Array.isArray(a)) fail("Expected a JSON object.");
     if(secretLike(data)) fail("Possible credential detected. Do not send secrets to GitHub Explorer.");
-    const action=a.action, limit=integer(a.limit,5,1,10), page=integer(a.page,1,1,100), ref=refValue(a.ref);
+    const action=normalizeAction(a.action), limit=integer(a.limit,5,1,10), page=integer(a.page,1,1,100), ref=refValue(a.ref);
     const listParams={per_page:limit,page};
     let route, params={}, project;
+    if(action==="selftest")return {action,version:"1.2",retrieved_at:new Date().toISOString(),data:{status:"JavaScript runner operational",network_tested:false}};
     if(action==="search"){
       route="/search/repositories";params={...listParams,q:str(a.query,"query",256)};
       project=x=>({...listing(x.items,limit,compactRepo,x.total_count),incomplete:x.incomplete_results});

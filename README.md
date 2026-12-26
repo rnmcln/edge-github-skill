@@ -17,6 +17,10 @@ Example prompts:
 - List open issues in google-ai-edge/gallery.
 - Inspect src/main.py in owner/name at commit SHA; distinguish observations from inferences.
 
+## Version 1.2: tolerant action parsing
+
+The runner now accepts common descriptive action aliases such as `list account repositories`, `list_account_repositories`, and `repos`. The `selftest` action verifies local JavaScript execution without making network calls. Unknown actions are rejected before networking.
+
 ## Verified result cards (v1.1)
 
 Repository search and account lists return an inline results card built directly from the API data, preserving names, clickable URLs and exact timestamps without model retyping. The card uses only DOM text nodes and does not make additional network requests. If your Gallery build does not display embedded cards, expand the tool result to inspect the exact JSON. Re-import the skill to refresh cached instructions.

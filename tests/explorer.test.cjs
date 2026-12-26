@@ -89,3 +89,20 @@ test('result card renders exact strings as text and rejects non-GitHub links',()
  assert.equal(row.children[0].children[0].textContent,'rnmcln/<script>');
  assert.equal(row.children[2].textContent,'2026-12-26T10:02:03Z');
 });
+test('accepts descriptive action from actual iOS tool trace',async()=>{
+ const h=setup([{full_name:'rnmcln/example',html_url:'https://github.com/rnmcln/example'}]);
+ for(const action of ['list account repositories','list_account_repositories','List-Account-Repositories','repos']) {
+   const r=await h.run({action,owner:'rnmcln',limit:5});
+   assert.equal(data(r).action,'repos');
+   assert.ok(r.webview);
+ }
+ assert.equal(h.calls.length,4);
+ assert.equal(new URL(h.calls[0].url).pathname,'/users/rnmcln/repos');
+});
+test('local selftest works without fetch, unknown and mutation actions fail closed',async()=>{
+ const h=setup({});
+ const r=data(await h.run({action:'selftest'}));
+ assert.equal(r.data.network_tested,false);assert.equal(r.version,'1.2');
+ for(const action of ['delete repository','list secrets','create issue','unknown']) assert.match((await h.run({action,owner:'rnmcln'})).error,/Unknown action/);
+ assert.equal(h.calls.length,0);
+});
