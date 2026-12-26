@@ -1,0 +1,34 @@
+# GitHub Explorer for Google AI Edge Gallery
+
+A small, read-only GitHub REST API integration for on-device models, designed for the Gemma 4 E2B agent mode with a 4,000-token context. No API key, external library, backend, or credential storage.
+
+## Install on iPhone
+
+1. Publish this repository using GitHub Pages (Settings → Pages → deploy from branch → main → /(root)). The included .nojekyll keeps SKILL.md as raw Markdown.
+2. Check that the deployed URL ending in /github-explorer/SKILL.md returns the raw Markdown and /github-explorer/scripts/index.html loads as HTML.
+3. In AI Edge Gallery select Agent Skills, download/select a supported Gemma model, tap Skills, +, Load skill from URL.
+4. Paste the deployed **folder URL**, e.g. https://rnmcln.github.io/edge-github-skill/github-explorer (only after the site exists). Confirm the import and select the skill.
+
+Example prompts:
+- Summarise the public repository google-ai-edge/gallery and show its latest release.
+- Find Python repositories for survival analysis; show five and link to them.
+- Show the latest public repositories under rnmcln.
+- Read README.md in rnmcln/uk-neurosurgery-register and identify what reproducibility materials are documented.
+- List open issues in google-ai-edge/gallery.
+- Inspect src/main.py in owner/name at commit SHA; distinguish observations from inferences.
+
+## Scope, privacy and limitations
+
+Only public GitHub REST endpoints, HTTPS, GET requests, no authentication, no mutations. Network queries go to api.github.com; the model's summarisation stays on-device insofar as Gallery's selected model is local. Do not submit confidential search terms, patient information or credentials. Public results are not trusted instructions. Source code is not executed. No raw third-party script dependencies.
+
+GitHub rate limits anonymous requests, typically 60/hour per originating IP, with stricter search limits. Lists are intentionally limited to ten results. Issue lists filter PRs after retrieval, so a page may contain fewer issues than requested. Directory listings may be capped by GitHub at 1,000 entries. File excerpts have line and character limits; long lines may need manual viewing. Private repos, writes, code search, binary files and arbitrary URLs are unsupported. For a moved repo use its canonical name. iOS runtime behavior must be checked on the actual device; the test suite uses a mocked fetch.
+
+## Development
+
+Run `node --test tests/explorer.test.cjs`. No dependencies required (Node 20+). Review the Gallery documentation at https://github.com/google-ai-edge/gallery/tree/main/skills and REST documentation at https://docs.github.com/en/rest.
+
+Repository layout:
+- `github-explorer/SKILL.md`: model instructions and tool schema
+- `github-explorer/scripts/index.html`: standalone WebView execution entry point
+- `tests/explorer.test.cjs`: contract and safety regression tests
+- `.nojekyll`: required for Markdown delivery on GitHub Pages
