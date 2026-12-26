@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Biomedical source records</title><style>
+:root{color-scheme:light dark;font:15px system-ui,-apple-system,sans-serif}body{margin:0;padding:14px;background:Canvas;color:CanvasText;overflow-wrap:anywhere}h1{font-size:20px;margin:0 0 6px}p{margin:5px 0}article{padding:13px 0;border-bottom:1px solid GrayText}a{color:LinkText;font-weight:650}small{display:block;color:GrayText}footer{margin-top:12px}
+</style></head><body><h1 id="heading">Biomedical source records</h1><p id="status"></p><main id="items"></main><footer id="footer"></footer><script>
+"use strict";(()=>{
+const $=id=>document.getElementById(id);
+const put=(parent,tag,value)=>{const e=document.createElement(tag);e.textContent=String(value??"");parent.appendChild(e);return e};
+const allowed=new Set(["https://pubmed.ncbi.nlm.nih.gov","https://europepmc.org","https://doi.org","https://clinicaltrials.gov"]);
+function link(parent,label,raw){try{const u=new URL(raw);if(!allowed.has(u.origin)||u.username||u.password)throw Error();const a=put(parent,"a",label);a.href=u.href;a.rel="noopener noreferrer";}catch{put(parent,"span",label)}}
+try{
+const raw=new URLSearchParams(location.search).get("data");if(!raw||raw.length>40000)throw Error();
+const d=JSON.parse(raw);if(d.version!=="1.0"||!Array.isArray(d.records)||d.records.length>5)throw Error();
+$("heading").textContent=d.provider+" source records";
+$("status").textContent=d.records.length+" shown"+(Number.isFinite(d.total)?" / "+d.total+" matches":"")+" • "+d.retrieved_at;
+for(const r of d.records){const a=put($("items"),"article","");link(a,r.title||"Title unavailable",r.url);
+if(r.nct){put(a,"p",r.nct+" · "+(r.status??"Unknown status"));put(a,"small",[r.phase,r.study_type,r.enrollment==null?null:"Enrollment "+r.enrollment+" ("+(r.enrollment_type??"type unknown")+")",r.updated?"Updated "+r.updated:null].filter(Boolean).join(" · "));if(r.sponsor)put(a,"small",r.sponsor);}
+else{put(a,"p",[r.authors,r.journal,r.date].filter(Boolean).join(" · "));put(a,"small",[r.source,r.publication_type,r.pmid?"PMID "+r.pmid:null,r.pmcid].filter(Boolean).join(" · "));if(r.doi){const p=put(a,"p","");link(p,"DOI "+r.doi,"https://doi.org/"+r.doi.split("/").map(encodeURIComponent).join("/"));}}
+}
+if(!d.records.length)put($("items"),"p","No records returned.");
+if(d.notice)put($("footer"),"small",d.notice);
+if(d.search_url)link($("footer"),"Open exact search in source database",d.search_url);
+}catch{$("status").textContent="Unable to display results. Inspect tool output for source records."}
+})();
+</script></body></html>

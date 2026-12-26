@@ -41,3 +41,27 @@ Repository layout:
 - `github-explorer/assets/results.html`: deterministic result card
 - `tests/explorer.test.cjs`: contract and safety regression tests
 - `.nojekyll`: required for Markdown delivery on GitHub Pages
+
+## Biomedical Literature (v1.0)
+
+Import the second, independent skill at:
+
+`https://rnmcln.github.io/edge-github-skill/biomedical-literature`
+
+It supports native PubMed ESearch/ESummary, Europe PMC article and abstract searches (including exact PMID or DOI lookup), and ClinicalTrials.gov v2 registry searches and NCT lookup. All requests are read-only to official public endpoints; no API key or proxy is used. PubMed syntax is not silently translated into Europe PMC syntax. The latter can include preprints. Registry records do not establish clinical efficacy.
+
+Example prompts:
+- Search PubMed for glioblastoma AND survival since 2025, most recent first.
+- Find recent papers on conditional survival in CNS tumours in Europe PMC.
+- Retrieve the abstract for PMID 12345678.
+- Find ClinicalTrials.gov studies for glioblastoma with status RECRUITING.
+- Run the local diagnostic, then ping Europe PMC.
+
+Exact citations and trial identifiers are returned in a direct-data card where supported by Gallery; if the card is absent, use the tool result or open the exact search in the source database. Never rely on model-regenerated identifiers or dates. The skill is designed for small on-device models and bounded to 5 records per search; it does not replace a systematic search or clinical verification. Internet access is required for live queries; no confidential or patient data should be submitted.
+
+Official API references:
+- https://www.ncbi.nlm.nih.gov/books/NBK25499/
+- https://europepmc.org/RestfulWebService
+- https://clinicaltrials.gov/data-api/about-api
+
+Run all tests: `node --test tests/*.test.cjs`. Tests use simulated API responses and a lightweight DOM mock, not a live iOS device.
