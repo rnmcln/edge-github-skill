@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<title>GitHub Explorer</title></head><body><script>
+"use strict";
+(() => {
+  const API = "https://api.github.com";
+  const getText = (value, n=180) => {
+    const s = String(value ?? "").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g,"");
+    return s.length > n ? s.slice(0,n) + "…" : s;
+  };
+  const enc = encodeURIComponent;
+  const fail = message => { throw new Error(message); };
+  function integer(v, fallback, min, max) {
+    if (v === undefined) return fallback;
+    if (!Number.isSafeInteger(v) || v < min || v > max) fail("Expected an integer between " + min + " and " + max + ".");
+    return v;
+  }
+  function str(v, label, max=200, empty=false) {
+    if (typeof v !== "string" || v.length > max || (!empty && !v.trim()) || /[\x00-\x1f\x7f]/.test(v)) fail("Invalid " + label + ".");
+    return v.trim();
+  }
+  function owner(v) {
+    v=str(v,"owner",39);
+    if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?$/.test(v)) fail("Invalid GitHub owner.");
+    return v;
+  }
+  function repo(v) {
+    v=str(v,"repository",220);
+    if (/^https:\/\//i.test(v)) {
+      const u=new URL(v);
+      if (u.origin!=="https://github.com" || u.username || u.password || u.search || u.hash) fail("Use a GitHub repository URL or owner/name.");
+      v=u.pathname.replace(/^\//,"").replace(/\/$/,"");
+    }
+    const parts=v.split("/");
+    if (parts.length!==2) fail("Use owner/name (not a file or issue URL).");
+    const o=owner(parts[0]), r=parts[1].replace(/\.git$/,"");
+    if (!/^[A-Za-z0-9_.-]{1,100}$/.test(r) || r==="." || r==="..") fail("Invalid repository name.");
+    return o+"/"+r;
+  }
+  function pathValue(v, optional=false) {
+    const p=str(v ?? "","path",500,optional);
+    if (!p && optional) return "";
+    if (!p || p.startsWith("/") || p.endsWith("/") || p.split("/").some(x=>!x || x==="." || x===".." || /[\\%]/.test(x))) fail("Use a repository-relative path without traversal or URL escapes.");
+    return p.split("/").map(enc).join("/");
+  }
+  function refValue(v) {
+    if (v===undefined) return undefined;
+    return str(v,"ref",180);
+  }
+  function state(v) {
+    if (v===undefined) return "open";
+    if (!["open","closed","all"].includes(v)) fail("State must be open, closed or all.");
+    return v;
+  }
+  function secretLike(s) {
+    return /(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/i.test(s);
+  }
+  function listing(r, limit, project, total) {
+    if (!Array.isArray(r)) fail("Unexpected GitHub list response.");
+    return {items:r.slice(0,limit).map(project), returned:Math.min(r.length,limit), ...(total===undefined?{}:{total})};
+  }
+  async function get(endpoint, params={}) {
+    const url=new URL(API+endpoint);
+    if(url.origin!==API) fail("Unexpected API origin.");
+    for (const [k,v] of Object.entries(params)) if(v!==undefined) url.searchParams.set(k,String(v));
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),12000);
+    try {
+      const response=await fetch(url.href,{method:"GET",headers:{Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"},credentials:"omit",redirect:"error",cache:"no-store",signal:controller.signal});
+      const remaining=response.headers.get("x-ratelimit-remaining");
+      const reset=response.headers.get("x-ratelimit-reset");
+      if (!response.ok) {
+        const status=response.status;
+        if (status===429 || (status===403 && remaining==="0")) {
+          const until=reset && Number.isFinite(Number(reset)) ? " Reset: "+new Date(Number(reset)*1000).toISOString()+"." : "";
+          fail("GitHub rate limit reached."+until+" Wait before retrying.");
+        }
+        if(status===404) fail("GitHub resource not found. It may be private, renamed, missing, or have no release.");
+        if(status===403) fail("GitHub denied access or applied a secondary rate limit. Do not retry repeatedly.");
+        if(status===401) fail("GitHub requires authentication for this resource. Only public content is supported.");
+        if(status===422) fail("GitHub rejected the query or parameters. Check syntax and ref.");
+        if(status>=500) fail("GitHub service error ("+status+"). Try again later.");
+        fail("GitHub returned HTTP "+status+".");
+      }
+      const payload=await response.json();
+      return {payload,remaining,more:/rel="next"/.test(response.headers.get("link")||""),source:url.href};
+    } catch (e) {
+      if(e.name==="AbortError") fail("GitHub request timed out.");
+      if(e instanceof TypeError) fail("Network, redirect or WebView request failed. Check connectivity and try the canonical repository name.");
+      throw e;
+    } finally {clearTimeout(timer);}
+  }
+  const compactRepo=x=>({repo:x.full_name,description:getText(x.description,120),stars:x.stargazers_count,language:x.language,updated:x.pushed_at,url:x.html_url,archived:x.archived});
+  const compactItem=x=>({number:x.number,title:getText(x.title,140),state:x.state,updated:x.updated_at,url:x.html_url});
+  function excerpt(x,start){
+    if(x.type!=="file" || x.encoding!=="base64" || typeof x.content!=="string" || x.size>250000) fail("Only text files up to 250 KB are supported.");
+    const raw=atob(x.content.replace(/\s/g,""));
+    let decoded;
+    try{decoded=new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(raw,c=>c.charCodeAt(0)));}catch{fail("File is not UTF-8 text.");}
+    if(decoded.includes("\0")) fail("Binary file not supported.");
+    const lines=decoded.split(/\r?\n/);
+    if(start>lines.length) fail("Start line exceeds file length ("+lines.length+").");
+    const out=[]; let used=0, end=start-1, partial=false;
+    for(let i=start-1;i<lines.length && i<start+39;i++){
+      const line=lines[i], cap= Math.min(350, 2600-used-12);
+      if(cap<20) break;
+      const s=getText(line,cap);
+      if(s.length!==line.length) partial=true;
+      out.push((i+1)+": "+s); used+=s.length+12;end=i+1;
+    }
+    return {path:x.path,sha:x.sha,url:x.html_url,start,end,total_lines:lines.length,truncated:start>1||end<lines.length||partial,text:out.join("\n")};
+  }
+  async function run(data){
+    if(typeof data!=="string" || data.length>3000) fail("Expected a small JSON string.");
+    let a;try{a=JSON.parse(data);}catch{fail("Invalid JSON.");}
+    if(!a || typeof a!=="object" || Array.isArray(a)) fail("Expected a JSON object.");
+    if(secretLike(data)) fail("Possible credential detected. Do not send secrets to GitHub Explorer.");
+    const action=a.action, limit=integer(a.limit,5,1,10), page=integer(a.page,1,1,100), ref=refValue(a.ref);
+    const listParams={per_page:limit,page};
+    let route, params={}, project;
+    if(action==="search"){
+      route="/search/repositories";params={...listParams,q:str(a.query,"query",256)};
+      project=x=>({...listing(x.items,limit,compactRepo,x.total_count),incomplete:x.incomplete_results});
+    }else if(action==="repos"){
+      route="/users/"+enc(owner(a.owner))+"/repos";params={...listParams,sort:"pushed",direction:"desc"};
+      project=x=>listing(x,limit,compactRepo);
+    }else if(action==="rate"){
+      route="/rate_limit";project=x=>({core:x.resources.core,search:x.resources.search});
+    }else{
+      const r=repo(a.repo), base="/repos/"+r.split("/").map(enc).join("/");
+      switch(action){
+        case "repo":
+          route=base;project=x=>({...compactRepo(x),default_branch:x.default_branch,license:x.license?.spdx_id??null,forks:x.forks_count,open_issues_and_prs:x.open_issues_count,created:x.created_at,topics:(x.topics||[]).slice(0,12)});break;
+        case "release":
+          route=base+"/releases/latest";project=x=>({tag:x.tag_name,title:getText(x.name),published:x.published_at,prerelease:x.prerelease,url:x.html_url,notes:getText(x.body,1800)});break;
+        case "commits":
+          route=base+"/commits";params={...listParams,sha:ref};project=x=>listing(x,limit,c=>({sha:c.sha,date:c.commit?.author?.date,message:getText(c.commit?.message?.split("\n")[0],140),url:c.html_url}));break;
+        case "issues":
+          route=base+"/issues";params={...listParams,per_page:Math.min(limit*3,30),state:state(a.state),sort:"updated",direction:"desc"};
+          project=x=>({...listing(x.filter(i=>!i.pull_request),limit,compactItem),filtered_pull_requests:x.filter(i=>i.pull_request).length,additional_on_page:x.filter(i=>!i.pull_request).length>limit});break;
+        case "pulls":
+          route=base+"/pulls";params={...listParams,state:state(a.state),sort:"updated",direction:"desc"};
+          project=x=>listing(x,limit,i=>({...compactItem(i),draft:i.draft}));break;
+        case "item":
+          route=base+"/issues/"+integer(a.number,undefined,1,2147483647);if(a.number===undefined)fail("Issue or pull request number required.");
+          project=x=>({...compactItem(x),kind:x.pull_request?"pull request":"issue",body:getText(x.body,1800),comments:x.comments,labels:(x.labels||[]).slice(0,10).map(i=>getText(i.name,60))});break;
+        case "readme":
+          route=base+"/readme";params={ref};project=x=>excerpt(x,integer(a.start,1,1,250001));break;
+        case "file":
+          route=base+"/contents/"+pathValue(a.path);params={ref};project=x=>excerpt(x,integer(a.start,1,1,250001));break;
+        case "tree":
+          {const p=pathValue(a.path,true);route=base+"/contents"+(p?"/"+p:"");params={ref};
+          project=x=>{if(!Array.isArray(x))fail("Path is not a directory; use file action.");const first=(page-1)*limit;
+          return {items:x.slice(first,first+limit).map(i=>({path:i.path,type:i.type,size:i.size,url:i.html_url})),returned:Math.max(0,Math.min(limit,x.length-first)),directory_entries:x.length,more:first+limit<x.length,possibly_capped:x.length>=1000};};break;}
+        default:fail("Unknown action. Use search, repos, repo, release, commits, issues, pulls, item, readme, file, tree or rate.");
+      }
+    }
+    const result=await get(route,params), value=project(result.payload);
+    return {action,source:result.source,retrieved_at:new Date().toISOString(),remaining:result.remaining,page,more_pages:value.more??result.more,data:value};
+  }
+  window.ai_edge_gallery_get_result=async data=>{
+    try{return JSON.stringify({result:JSON.stringify(await run(data))});}
+    catch(e){return JSON.stringify({error:getText(e.message||"Unexpected failure.",350)});}
+  };
+})();
+</script></body></html>
