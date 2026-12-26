@@ -160,7 +160,16 @@
     return {action,source:result.source,retrieved_at:new Date().toISOString(),remaining:result.remaining,page,more_pages:value.more??result.more,data:value};
   }
   window.ai_edge_gallery_get_result=async data=>{
-    try{return JSON.stringify({result:JSON.stringify(await run(data))});}
+    try{
+      const payload=await run(data);
+      const response={result:JSON.stringify(payload)};
+      if(["repos","search"].includes(payload.action)){
+        const items=payload.data.items.map(x=>({repo:x.repo,url:x.url,last_push:x.updated??null,stars:x.stars??null,language:x.language??null}));
+        const outward={version:"1.1",action:payload.action,items,source:payload.source,retrieved_at:payload.retrieved_at,more_pages:payload.more_pages,page:payload.page};
+        response.webview={url:"results.html?data="+enc(JSON.stringify(outward)),aspectRatio:0.72};
+      }
+      return JSON.stringify(response);
+    }
     catch(e){return JSON.stringify({error:getText(e.message||"Unexpected failure.",350)});}
   };
 })();

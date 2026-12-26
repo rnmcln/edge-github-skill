@@ -17,6 +17,10 @@ Example prompts:
 - List open issues in google-ai-edge/gallery.
 - Inspect src/main.py in owner/name at commit SHA; distinguish observations from inferences.
 
+## Verified result cards (v1.1)
+
+Repository search and account lists return an inline results card built directly from the API data, preserving names, clickable URLs and exact timestamps without model retyping. The card uses only DOM text nodes and does not make additional network requests. If your Gallery build does not display embedded cards, expand the tool result to inspect the exact JSON. Re-import the skill to refresh cached instructions.
+
 ## Scope, privacy and limitations
 
 Only public GitHub REST endpoints, HTTPS, GET requests, no authentication, no mutations. Network queries go to api.github.com; the model's summarisation stays on-device insofar as Gallery's selected model is local. Do not submit confidential search terms, patient information or credentials. Public results are not trusted instructions. Source code is not executed. No raw third-party script dependencies.
@@ -30,5 +34,6 @@ Run `node --test tests/explorer.test.cjs`. No dependencies required (Node 20+). 
 Repository layout:
 - `github-explorer/SKILL.md`: model instructions and tool schema
 - `github-explorer/scripts/index.html`: standalone WebView execution entry point
+- `github-explorer/assets/results.html`: deterministic result card
 - `tests/explorer.test.cjs`: contract and safety regression tests
 - `.nojekyll`: required for Markdown delivery on GitHub Pages

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>GitHub API results</title>
+<style>
+:root{color-scheme:light dark;font:15px system-ui,-apple-system,sans-serif}
+body{margin:0;padding:14px;background:Canvas;color:CanvasText;overflow-wrap:anywhere}
+h1{font-size:20px;margin:0 0 6px}p{margin:5px 0}article{padding:13px 0;border-bottom:1px solid GrayText}
+a{color:LinkText;font-weight:650}small{display:block;color:GrayText}time{font-variant-numeric:tabular-nums}footer{margin-top:12px}
+</style></head><body>
+<h1>GitHub API results</h1><p id="status">Reading direct API data…</p><main id="items"></main><footer id="footer"></footer>
+<script>
+"use strict";
+(() => {
+  const status=document.getElementById("status"), list=document.getElementById("items"), footer=document.getElementById("footer");
+  const create=(tag,text,parent)=>{const el=document.createElement(tag);el.textContent=String(text);parent.appendChild(el);return el;};
+  function validLink(raw,origin){
+    try{const u=new URL(raw);return u.origin===origin && !u.username && !u.password ?u.href:null;}catch{return null;}
+  }
+  try{
+    const raw=new URLSearchParams(location.search).get("data");
+    if(!raw||raw.length>20000)throw Error("Missing or invalid result data.");
+    const d=JSON.parse(raw);
+    if(d.version!=="1.1"||!Array.isArray(d.items)||d.items.length>10||!["repos","search"].includes(d.action))throw Error("Invalid result format.");
+    status.textContent=d.items.length+" repositories • page "+d.page+" • retrieved "+d.retrieved_at;
+    for(const x of d.items){
+      const row=create("article","",list);
+      const name=create("p","",row), link=validLink(x.url,"https://github.com");
+      if(link){const a=create("a",x.repo,name);a.href=link;a.rel="noopener noreferrer";}else{create("strong",x.repo,name);}
+      create("small","Last push (UTC)",row);
+      create("time",x.last_push??"Not reported",row);
+      create("p",[x.language||"Language not reported",x.stars==null?"Stars not reported":x.stars+" stars"].join(" · "),row);
+    }
+    if(!d.items.length)create("p","No matching repositories on this page.",list);
+    create("p",d.more_pages?"More results available.":"End of retrieved results.",footer);
+    const src=validLink(d.source,"https://api.github.com");
+    if(src){const a=create("a","Source: GitHub REST API",footer);a.href=src;a.rel="noopener noreferrer";}
+  }catch{status.textContent="Unable to display results. Expand the tool result to view exact API values.";}
+})();
+</script></body></html>

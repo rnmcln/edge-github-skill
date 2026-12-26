@@ -70,3 +70,22 @@ test('handles permission, missing and rate errors',async()=>{
  const h=setup({},status,headers);assert.match((await h.run({action:'repo',repo:'x/y'})).error,pattern);
  }
 });
+test('repository list card preserves exact identifiers, URLs and ISO timestamps',async()=>{
+ const expected={full_name:'rnmcln/cns-tumour-autopsy-trends',html_url:'https://github.com/rnmcln/cns-tumour-autopsy-trends',pushed_at:'2026-12-26T10:02:03Z',stargazers_count:0,language:'Python'};
+ const h=setup([expected]);
+ const r=await h.run({action:'repos',owner:'rnmcln'});
+ const view=new URL(r.webview.url,'https://example.test/assets/');
+ const p=JSON.parse(view.searchParams.get('data'));
+ assert.equal(p.version,'1.1');assert.equal(p.items[0].repo,expected.full_name);assert.equal(p.items[0].url,expected.html_url);assert.equal(p.items[0].last_push,expected.pushed_at);
+ assert.equal(data(r).data.items[0].repo,expected.full_name);
+});
+test('result card renders exact strings as text and rejects non-GitHub links',()=>{
+ const source=fs.readFileSync(require('node:path').join(__dirname,'../github-explorer/assets/results.html'),'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
+ const roots={};const element=tag=>({tag,children:[],textContent:'',appendChild(el){this.children.push(el)}});
+ const payload={version:'1.1',action:'repos',page:1,items:[{repo:'rnmcln/<script>',url:'javascript:alert(1)',last_push:'2026-12-26T10:02:03Z'}]};
+ vm.runInNewContext(source,{URL,URLSearchParams,location:{search:'?data='+encodeURIComponent(JSON.stringify(payload))},document:{getElementById(id){return roots[id]??=element('div')},createElement:element}});
+ const row=roots.items.children[0];
+ assert.equal(row.children[0].children[0].tag,'strong');
+ assert.equal(row.children[0].children[0].textContent,'rnmcln/<script>');
+ assert.equal(row.children[2].textContent,'2026-12-26T10:02:03Z');
+});
